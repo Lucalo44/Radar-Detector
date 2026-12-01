@@ -95,8 +95,11 @@ def corner_reflector(edge: float = 0.1, opening=(-1, 0, 0)) -> pv.PolyData:
     return m.subdivide(3, subfilter="linear")
 
 
-def flat_plate(size: float = 0.1, normal=(-1, 0, 0)) -> pv.PolyData:
-    return _clean(pv.Plane(direction=normal, i_size=size, j_size=size, i_resolution=4, j_resolution=4))
+def flat_plate(size: float = 0.1, normal=(-1, 0, 0), height: float | None = None) -> pv.PolyData:
+    """Flat plate `size` wide and `height` tall (square if no height). With the default -X normal,
+    the width runs along Y (across the road) and the height along Z."""
+    return _clean(pv.Plane(direction=normal, i_size=size if height is None else height, j_size=size,
+                           i_resolution=4, j_resolution=4))
 
 
 # --------------------------------------------------------------------------- #

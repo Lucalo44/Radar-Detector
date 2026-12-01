@@ -16,14 +16,19 @@ class SceneMixin:
     """Expects MainWindow's plotter, scene state and radar_settings()/aim_point()/visible_objects()."""
 
     def _pick(self, x: int, y: int):
+        obj, cell, _ = self._pick_point(x, y)
+        return obj, cell
+
+    def _pick_point(self, x: int, y: int):
+        """Object, cell id and world position under a screen point, or (None, -1, None)."""
         picker = vtkCellPicker()
         picker.SetTolerance(0.0005)
         if not picker.Pick(x, y, 0, self.plotter.renderer):
-            return None, -1
+            return None, -1, None
         actor, cell = picker.GetActor(), picker.GetCellId()
         if actor is None or cell < 0:
-            return None, -1
-        return self.actor_map.get(actor.GetAddressAsString("vtkObject")), cell
+            return None, -1, None
+        return self.actor_map.get(actor.GetAddressAsString("vtkObject")), cell, np.array(picker.GetPickPosition())
 
     def _zoom_at_cursor(self, factor: float):
         """Dolly toward (factor > 1) or away from the point under the cursor, keeping that point fixed on screen."""

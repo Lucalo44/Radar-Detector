@@ -44,6 +44,8 @@ class ProjectMixin:
             "ray_spacing_mm": self.spacing_spin.value(),
             "auto_update": self.auto_check.isChecked(),
             "surface_edge_angle_deg": self.grow_angle.value(),
+            "max_bend_deg": self.bend_angle.value(),
+            "brush_radius_mm": self.brush_radius.value(),
             "bandwidth_ghz": self.bw_spin.value(),
             "n_freq": self.nf_spin.value(),
             "aspect_average": self.aspect_check.isChecked(),
@@ -57,7 +59,7 @@ class ProjectMixin:
     def _apply_settings(self, s: dict):
         widgets = (self.rb_simple, self.rb_adv, self.cb_biker, self.dist_spin, self.dist_slider, self.beam_spin,
                    self.az_spin, self.el_spin, self.mb_check, self.bounce_spin, self.spacing_spin, self.auto_check,
-                   self.grow_angle, self.bw_spin, self.nf_spin, self.aspect_check, self.heat_check)
+                   self.grow_angle, self.bend_angle, self.brush_radius, self.bw_spin, self.nf_spin, self.aspect_check, self.heat_check)
         for w in widgets:
             w.blockSignals(True)
         try:
@@ -75,6 +77,8 @@ class ProjectMixin:
             self.spacing_spin.setValue(float(get("ray_spacing_mm")))
             self.auto_check.setChecked(bool(get("auto_update")))
             self.grow_angle.setValue(float(get("surface_edge_angle_deg")))
+            self.bend_angle.setValue(float(get("max_bend_deg")))
+            self.brush_radius.setValue(float(get("brush_radius_mm")))
             self.bw_spin.setValue(float(get("bandwidth_ghz")))
             self.nf_spin.setValue(int(get("n_freq")))
             self.aspect_check.setChecked(bool(get("aspect_average")))
@@ -94,6 +98,7 @@ class ProjectMixin:
         self.attachments = attachments
         self.selection.clear()
         self._adj_cache.clear()
+        self._brush_cache.clear()
         self._apply_settings(settings)
         self.refresh_material_combos()
         self.apply_mode()  # refreshes the object list and schedules a compute

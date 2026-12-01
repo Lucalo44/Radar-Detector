@@ -44,12 +44,14 @@ These are in [tests/test_retro.py](../tests/test_retro.py):
 3. Tilted 25° in elevation, it has to stay coherent across its faces, within 0.1dB of the same formula.
 4. Past its coverage angle plus the 10° roll-off, and from behind, it has to return nothing.
 5. The fitted metalens preset on a 53mm square has to reproduce the paper's measurements: 3.54dBsm at broadside (±0.3dB) and a −16.76dBsm median over ±40° in 1° steps (±1dB).
-6. Two separate tags have to be found as two separate apertures.
-7. An ideal tag behind the saddle has to more than triple the biker's return from 20° off the rear, and add nothing from the front.
+6. The fitted Van Atta preset on an 11.4 × 2.75mm rectangle has to reproduce the RoS HFSS curve: −32dBsm at broadside (±0.5dB) and a −36.5dBsm median over ±50° in 1° steps (±1dB).
+7. Two separate tags have to be found as two separate apertures.
+8. An ideal tag behind the saddle has to more than triple the biker's return from 20° off the rear, and add nothing from the front.
 
 ## The rest
 
 1. [tests/test_compare.py](../tests/test_compare.py) checks the change vs. biker alone, the ratio wording, the equivalent-sphere diameter and that the cached biker-alone result is thrown out when a material changes.
 2. [tests/test_docs.py](../tests/test_docs.py) checks that every page of these docs loads, starts with a heading and only links to files that exist.
-3. [tests/test_project.py](../tests/test_project.py) checks that a project saves and reopens with every setting, material and face assignment intact.
-4. The ray-engine check has to report a name without raising, whether or not Embree is installed.
+3. [tests/test_selection.py](../tests/test_selection.py) checks that a click on a smooth sphere or a filleted box stays within the bend limit, that a coarse tube selects its whole side without the caps, that split vertices and flipped triangles still connect, and that Grow, Shrink and the brush take the right faces.
+4. [tests/test_project.py](../tests/test_project.py) checks that a project saves and reopens with every setting, material and face assignment intact.
+5. The ray-engine check has to report a name without raising, whether or not Embree is installed.

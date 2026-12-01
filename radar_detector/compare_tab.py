@@ -1,7 +1,7 @@
 """Compare tab: returned power vs. distance against the biker alone, and the aspect sweep.
 
 Both run in the background through `jobs.BatchJob`, with a progress bar and a cancel button
-in the tab, and show their charts inline. "Save…" writes the same charts and a CSV to disk.
+in the tab, and show their charts inline. "Save…" writes both charts to one PNG or PDF, with a CSV beside it.
 """
 
 from __future__ import annotations
@@ -80,10 +80,19 @@ class CompareTab(QtWidgets.QWidget):
         self._build_sweep()
 
     # ------------------------------------------------------------------ #
-    def _canvas(self, fig):
+    def _canvas(self, fig, scrollable: bool = False):
         from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 
-        return FigureCanvasQTAgg(fig)
+        if not scrollable:
+            return FigureCanvasQTAgg(fig)
+
+        class _PassWheel(FigureCanvasQTAgg):
+            # Matplotlib accepts every wheel event, so a chart inside a scroll area would block scrolling.
+            # These charts don't use the wheel, so hand it to the scroll area.
+            def wheelEvent(self, event):
+                event.ignore()
+
+        return _PassWheel(fig)
 
     def _build_charts(self):
         w = QtWidgets.QWidget()
@@ -217,16 +226,17 @@ class CompareTab(QtWidgets.QWidget):
         self._clear(self.chart_lay)
         fig_power, fig_delta = charts.comparison_figures(*self._chart_data)
         for fig, h in ((fig_delta, 420), (fig_power, 720)):
-            c = self._canvas(fig)
+            c = self._canvas(fig, scrollable=True)
             c.setMinimumHeight(h)
             self.chart_lay.addWidget(c)
 
     def save_charts(self):
         if self._chart_data is None:
             return
-        folder = QtWidgets.QFileDialog.getExistingDirectory(self, "Save charts to folder", str(Path.home()))
-        if folder:
-            paths = charts.save_comparison(folder, *self._chart_data)
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Save charts", str(Path.home() / "radar_comparison.png"), "PNG image (*.png);;PDF (*.pdf)")
+        if path:
+            paths = charts.save_comparison(path, *self._chart_data)
             QtWidgets.QMessageBox.information(self, "Charts saved", "Saved:\n" + "\n".join(str(p) for p in paths))
 
     # ------------------------------------------------------------------ #

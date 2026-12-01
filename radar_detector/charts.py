@@ -114,20 +114,50 @@ def comparison_figures(distances: np.ndarray, base_db: dict[str, np.ndarray], wi
     return fig_power, fig
 
 
-def save_comparison(folder: str | Path, distances: np.ndarray, base_db: dict[str, np.ndarray],
+def _stack_png(figs, path: Path, dpi: int = 200) -> None:
+    """Render figures top to bottom into one PNG, centred on the chart background."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.image import imsave
+
+    imgs = []
+    for f in figs:
+        canvas = FigureCanvasAgg(f)
+        f.set_dpi(dpi)
+        canvas.draw()
+        imgs.append(np.asarray(canvas.buffer_rgba())[..., :3])
+    width = max(im.shape[1] for im in imgs)
+    bg = np.array([int(SURFACE[i:i + 2], 16) for i in (1, 3, 5)], dtype=np.uint8)
+    rows = []
+    for im in imgs:
+        pad = np.empty((im.shape[0], width, 3), np.uint8)
+        pad[:] = bg
+        x0 = (width - im.shape[1]) // 2
+        pad[:, x0:x0 + im.shape[1]] = im
+        rows.append(pad)
+    imsave(path, np.vstack(rows))
+
+
+def save_comparison(path: str | Path, distances: np.ndarray, base_db: dict[str, np.ndarray],
                     with_db: dict[str, np.ndarray], attachment_names: list[str], ref_distance: float = 10.0) -> list[Path]:
-    """Write the two charts and a CSV of every value. Returns the paths written."""
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
+    """Write both charts to one file (stacked in a PNG, or one per page in a PDF) and a CSV of every value
+    next to it with the same name. Returns the paths written."""
+    path = Path(path)
+    if path.suffix.lower() not in (".png", ".pdf"):
+        path = path.with_suffix(".png")
+    path.parent.mkdir(parents=True, exist_ok=True)
     names = [n for n, _ in ASPECTS]
     fig_power, fig_delta = comparison_figures(distances, base_db, with_db, attachment_names, ref_distance)
-    p_power = folder / "returned_power_vs_distance.png"
-    fig_power.savefig(p_power, dpi=200)
-    p_delta = folder / "attachment_effect_vs_distance.png"
-    fig_delta.savefig(p_delta, dpi=200)
+    if path.suffix.lower() == ".pdf":
+        from matplotlib.backends.backend_pdf import PdfPages
+
+        with PdfPages(path) as pdf:
+            for f in (fig_delta, fig_power):
+                pdf.savefig(f)
+    else:
+        _stack_png([fig_delta, fig_power], path)
 
     # ---- 3. the numbers ----
-    p_csv = folder / "returned_power_vs_distance.csv"
+    p_csv = path.with_suffix(".csv")
     with open(p_csv, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["distance_m"] + [f"{n} {k}" for n in names for k in ("baseline_db", "with_attachments_db", "delta_db")])
@@ -136,7 +166,7 @@ def save_comparison(folder: str | Path, distances: np.ndarray, base_db: dict[str
             for n in names:
                 row += [f"{base_db[n][i]:.3f}", f"{with_db[n][i]:.3f}", f"{with_db[n][i] - base_db[n][i]:.3f}"]
             w.writerow(row)
-    return [p_power, p_delta, p_csv]
+    return [path, p_csv]
 
 
 # --------------------------------------------------------------------------- #

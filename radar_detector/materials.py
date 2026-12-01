@@ -15,7 +15,8 @@ incidence, plus a roughness term:
 
 Retroreflective materials stand in for tags such as metalens-based reflectors
 (Ghasemi, Hester & Eid, Sci. Rep. 2026, doi:10.1038/s41598-026-70859-x),
-Van Atta arrays and Luneburg lenses. They are modelled by what they do, not
+Van Atta arrays (Nolan, Qian & Zhang, SIGCOMM 2021,
+doi:10.1145/3452296.3472896) and Luneburg lenses. They are modelled by what they do, not
 by their internal structure, so a flat face painted with one behaves as a
 phase-conjugating aperture.
 
@@ -82,6 +83,10 @@ DEFAULT_MATERIALS: list[Material] = [
     Material("Metalens retro tag (measured)", 0.28, 0.72, 0.00, "#e05ad0",
              "Fitted to Ghasemi et al. 2026: 3.54 dBsm broadside, −16.8 dBsm median over ±40° for 53 mm.",
              retro=0.013, retro_half_angle_deg=40.0),
+    Material("Van Atta module (RoS, simulated)", 0.44, 0.56, 0.00, "#8f5ae0",
+             "Fitted to Nolan et al. 2021 (HFSS): −32 dBsm broadside, −36.5 dBsm over ±50° for one 11.4 × 2.75 mm module. "
+             "Only valid on a patch that size.",
+             retro=0.80, retro_half_angle_deg=60.0),
 ]
 
 

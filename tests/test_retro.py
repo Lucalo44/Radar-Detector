@@ -75,6 +75,17 @@ def test_metalens_preset_matches_measured_tag():
     assert np.median(off_axis) == pytest.approx(-16.76, abs=1.0)
 
 
+def test_van_atta_preset_matches_simulated_module():
+    """Fitted to one RoS module in HFSS (Nolan et al. 2021, Fig. 4a): about -32 dBsm at broadside and a
+    plateau of about -36.5 dBsm across +/-50 degrees, on the module's 11.4 x 2.75 mm footprint."""
+    lib = MaterialLibrary()
+    m = lib[lib.index("Van Atta module (RoS, simulated)")]
+    plate = pv.Plane(direction=(-1, 0, 0), i_size=0.00275, j_size=0.01138, i_resolution=4, j_resolution=12).triangulate()
+    t = _target(plate, R=m.reflectance, A=m.absorptance, s=m.roughness, q=m.retro, half=m.retro_half_angle_deg)
+    assert _solve(t).rcs_dbsm == pytest.approx(-32.0, abs=0.5)
+    assert np.median([_solve(t, az=float(a)).rcs_dbsm for a in range(-50, 51)]) == pytest.approx(-36.5, abs=1.0)
+
+
 def test_separate_tags_are_separate_apertures():
     a, b = _plate(center=(0, -0.2, 0)), _plate(center=(0, 0.2, 0))
     faces = np.vstack([a.faces.reshape(-1, 4)[:, 1:], b.faces.reshape(-1, 4)[:, 1:] + a.n_points])

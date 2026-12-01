@@ -7,11 +7,8 @@ from pathlib import Path
 
 import numpy as np
 import pyvista as pv
-import trimesh
 from pyvistaqt import QtInteractor
 from PySide6 import QtCore, QtGui, QtWidgets
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 
 from . import compare as cmp
 from . import geometry as geo
@@ -23,6 +20,7 @@ from .rcs import RadarSettings, RcsResult, ray_engine
 from .project_ui import ProjectMixin
 from .results_tab import VIS_COLORS, ResultsTab, help_button
 from .scene_view import SceneMixin
+from .selection import FaceGraph, brush, to_mask
 from .widgets import DIST_MAX, DIST_MIN, DIST_STEPS, HeatLegend, TickLabels, _dist_to_slider, _dspin, _slider_to_dist, _swatch
 
 MUTED = "color: palette(placeholder-text)"
@@ -37,6 +35,9 @@ DECIMATE_OFFER = 50_000  # offer decimation on import above this many faces
 # =========================================================================== #
 # Main window
 # =========================================================================== #
+_CMD = "⌘" if sys.platform == "darwin" else "Ctrl"  # Qt reports Cmd as Control on a Mac
+
+
 class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__()
@@ -52,6 +53,9 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
         self.actor_map: dict[str, geo.SceneObject] = {}
         self._adj_cache: dict[int, tuple] = {}
         self._press_pos = None
+        self._painting: str | None = None  # "add" or "erase" during a brush stroke
+        self._stroke_obj = None
+        self._brush_cache: dict[int, tuple] = {}
         self._first_render = True
         self.base_result: RcsResult | None = None
         self.baseline = cmp.BaselineCache()
@@ -158,6 +162,7 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
         style = self.plotter.iren.style
         style.AddObserver("LeftButtonPressEvent", lambda *_: self._on_lpress(iren, None))
         style.AddObserver("LeftButtonReleaseEvent", lambda *_: self._on_lrelease(iren, None))
+        style.AddObserver("MouseMoveEvent", lambda *_: self._on_mouse_move())
         # An observer on the style replaces its default wheel handler (which dollies toward the focal point)
         style.AddObserver("MouseWheelForwardEvent", lambda *_: self._zoom_at_cursor(1.2))
         style.AddObserver("MouseWheelBackwardEvent", lambda *_: self._zoom_at_cursor(1 / 1.2))
@@ -216,6 +221,7 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
         menu.addAction("Sphere (10 cm dia., aluminum)", lambda: self.add_sample("sphere"))
         menu.addAction("Metalens retro tag (53 mm, measured)", lambda: self.add_sample("metalens"))
         menu.addAction("Ideal retroreflector (53 mm)", lambda: self.add_sample("retro"))
+        menu.addAction("Van Atta module (11.4 × 2.75 mm, simulated)", lambda: self.add_sample("vaa"))
         b_sample.setMenu(menu)
         row.addWidget(b_sample)
         self.b_remove = QtWidgets.QPushButton("Delete")
@@ -387,6 +393,7 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
         lay = QtWidgets.QVBoxLayout(g)
         hint = QtWidgets.QLabel("Click a surface in the 3D view to select it. Shift+click adds or removes a surface, "
                                 "Option/Alt+click toggles a single triangle, and clicking empty space clears. "
+                                f"{_CMD}+drag paints faces with the brush and {_CMD}+Shift+drag erases. "
                                 "Drag still rotates the view.")
         hint.setWordWrap(True)
         hint.setStyleSheet(MUTED)
@@ -395,17 +402,29 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
         row = QtWidgets.QHBoxLayout()
         self.grow_angle = _dspin(0.5, 90, 20, 1, 1, "°")
         self.grow_angle.setToolTip("A surface ends where neighbouring faces bend by more than this angle.")
-        row.addWidget(QtWidgets.QLabel("Surface edge angle:"))
-        row.addWidget(self.grow_angle)
-        row.addStretch()
-        lay.addLayout(row)
-        row = QtWidgets.QHBoxLayout()
-        for text, fn in (("Select object", self.select_object_faces), ("Select by material", self.select_by_material),
-                         ("Clear", self.clear_selection)):
-            b = QtWidgets.QPushButton(text)
-            b.clicked.connect(fn)
-            row.addWidget(b)
-        lay.addLayout(row)
+        self.bend_angle = _dspin(1, 180, 90, 5, 0, "°")
+        self.bend_angle.setToolTip("A click only takes faces turned less than this from the clicked face, however "
+                                   "gently the surface curves. Lower it to pick part of a helmet or a filleted shell. "
+                                   "180° turns it off.")
+        self.brush_radius = _dspin(1, 500, 15, 1, 0, " mm")
+        self.brush_radius.setToolTip(f"Radius of the {_CMD}+drag brush. It only paints faces turned toward you.")
+        grid = QtWidgets.QGridLayout()
+        for r, (label, w) in enumerate((("Surface edge angle:", self.grow_angle), ("Max bend from click:", self.bend_angle),
+                                        ("Brush radius:", self.brush_radius))):
+            grid.addWidget(QtWidgets.QLabel(label), r, 0)
+            grid.addWidget(w, r, 1)
+        grid.setColumnStretch(2, 1)
+        lay.addLayout(grid)
+        for buttons in ((("Select object", self.select_object_faces), ("Select by material", self.select_by_material),
+                         ("Clear", self.clear_selection)),
+                        (("Grow", lambda: self._ring(grow=True)), ("Shrink", lambda: self._ring(grow=False)),
+                         ("Invert", self.invert_selection))):
+            row = QtWidgets.QHBoxLayout()
+            for text, fn in buttons:
+                b = QtWidgets.QPushButton(text)
+                b.clicked.connect(fn)
+                row.addWidget(b)
+            lay.addLayout(row)
         self.sel_label = QtWidgets.QLabel("0 faces selected")
         lay.addWidget(self.sel_label)
 
@@ -735,6 +754,10 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
             mesh = geo.flat_plate(0.053, normal=(-1, 0, 0))
             name, al = (("Metalens retro tag", self.lib.index("Metalens retro tag (measured)")) if kind == "metalens"
                         else ("Ideal retroreflector", self.lib.index("Retroreflector (ideal)")))
+        elif kind == "vaa":
+            # One 6-patch module from Nolan et al. 2021: 3 lambda wide, 0.725 lambda tall, retro in azimuth
+            mesh = geo.flat_plate(0.01138, normal=(-1, 0, 0), height=0.00275)
+            name, al = "Van Atta module", self.lib.index("Van Atta module (RoS, simulated)")
         else:
             mesh, name = geo.sphere((0, 0, 0), 0.05), "Sphere"
         obj = geo.make_attachment(name, mesh, al, self.cb_biker.isChecked())
@@ -766,23 +789,80 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
                 return o
         return None
 
-    def _adjacency_labels(self, obj: geo.SceneObject, angle_deg: float) -> np.ndarray:
-        key = (id(obj.base_mesh), round(angle_deg, 3))
-        if key in self._adj_cache:
-            return self._adj_cache[key]
-        m = obj.base_mesh
-        tm = trimesh.Trimesh(np.asarray(m.points), m.faces.reshape(-1, 4)[:, 1:], process=False)
-        adj, ang = tm.face_adjacency, tm.face_adjacency_angles
-        ok = adj[ang < np.radians(angle_deg)]
-        n = len(tm.faces)
-        graph = coo_matrix((np.ones(len(ok)), (ok[:, 0], ok[:, 1])), shape=(n, n))
-        _, labels = connected_components(graph, directed=False)
-        self._adj_cache[key] = labels
-        return labels
+    def _graph(self, obj: geo.SceneObject) -> FaceGraph:
+        """Face adjacency of an object's mesh, built on first use. Angles don't change with pose or scale."""
+        entry = self._adj_cache.get(id(obj))
+        if entry is None or entry[0] is not obj.base_mesh:
+            m = obj.base_mesh
+            entry = (m, FaceGraph(np.asarray(m.points), m.faces.reshape(-1, 4)[:, 1:]))
+            self._adj_cache[id(obj)] = entry
+        return entry[1]
 
-    def _grow(self, obj, seeds) -> set[int]:
-        labels = self._adjacency_labels(obj, self.grow_angle.value())
-        return set(np.nonzero(np.isin(labels, labels[list(seeds)]))[0].tolist())
+    def _grow(self, obj, seed: int) -> set[int]:
+        bend = self.bend_angle.value()
+        ids = self._graph(obj).region(seed, self.grow_angle.value(), None if bend >= 180 else bend)
+        return set(ids.tolist())
+
+    def _ring(self, grow: bool):
+        """Grow or shrink every selection by one ring of edge neighbours."""
+        for oid, sel in list(self.selection.items()):
+            obj = self._obj_by_id(oid)
+            if obj is None or not sel:
+                continue
+            g = self._graph(obj)
+            mask = to_mask(sel, g.n)
+            mask = g.grow(mask) if grow else g.shrink(mask)
+            self.selection[oid] = set(np.nonzero(mask)[0].tolist())
+        self._update_sel_label()
+        self._recolor()
+
+    def invert_selection(self):
+        """Swap selected and unselected faces on the current object (or on every object with a selection)."""
+        objs = [o for o in (self._obj_by_id(i) for i in self.selection) if o is not None] or \
+            [o for o in [self.current_object()] if o is not None]
+        for o in objs:
+            self.selection[id(o)] = set(range(o.n_faces)) - self.selection.get(id(o), set())
+        self._update_sel_label()
+        self._recolor()
+
+    def _world_geom(self, obj: geo.SceneObject):
+        """World-space face centroids and normals for the brush, rebuilt when the object moves."""
+        m = obj.world_mesh()
+        entry = self._brush_cache.get(id(obj))
+        if entry is None or entry[0] is not m:
+            g = FaceGraph(np.asarray(m.points), m.faces.reshape(-1, 4)[:, 1:])
+            entry = (m, g.centroids, g.normals, g.oriented)
+            self._brush_cache[id(obj)] = entry
+        return entry[1:]
+
+    def _dab(self, x: int, y: int):
+        """One brush stamp at a screen position, limited to the object the stroke started on."""
+        obj, cell, pos = self._pick_point(x, y)
+        if obj is None:
+            return
+        if self._stroke_obj is None:
+            self._stroke_obj = obj
+        elif obj is not self._stroke_obj:
+            return
+        cent, normals, oriented = self._world_geom(obj)
+        cam = np.array(self.plotter.camera_position[0], float)
+        hit = brush(cent, normals, pos, self.brush_radius.value() / 1000.0, view_dir=pos - cam, oriented=oriented)
+        hit = set(hit.tolist()) | {cell}
+        sel = self.selection.setdefault(id(obj), set())
+        before = len(sel)
+        if self._painting == "erase":
+            sel -= hit
+        else:
+            sel |= hit
+        if len(sel) != before:
+            self._update_sel_label()
+            self._recolor()
+
+    def _on_mouse_move(self):
+        if self._painting:
+            self._dab(*self.plotter.iren.interactor.GetEventPosition())
+        else:
+            self.plotter.iren.style.OnMouseMove()  # our observer replaces the style's own handler, so pass it on
 
     def select_object_faces(self):
         o = self.current_object()
@@ -808,8 +888,16 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
 
     def _on_lpress(self, iren, _evt):
         self._press_pos = iren.GetEventPosition()
+        mods = QtWidgets.QApplication.keyboardModifiers()
+        if self.advanced and mods & QtCore.Qt.ControlModifier:  # Cmd on a Mac
+            self._painting = "erase" if mods & QtCore.Qt.ShiftModifier else "add"
+            self._stroke_obj = None
+            self._dab(*self._press_pos)
 
     def _on_lrelease(self, iren, _evt):
+        if self._painting:
+            self._painting, self._stroke_obj, self._press_pos = None, None, None
+            return
         if self._press_pos is None:
             return
         x, y = iren.GetEventPosition()
@@ -833,7 +921,7 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
                 self.clear_selection(refresh=False)
                 self._recolor()
             return
-        surface = {cell} if alt else self._grow(obj, [cell])
+        surface = {cell} if alt else self._grow(obj, cell)
         if shift or alt:  # toggle this surface in or out of the selection
             sel = self.selection.setdefault(id(obj), set())
             if surface <= sel:
