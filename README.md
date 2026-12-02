@@ -45,7 +45,7 @@ To make sure the physics is behaving, run the test suite:
 python -m pytest tests
 ```
 
-All 54 tests should pass in a few seconds. Seven of them compare the solver against closed-form answers for a 10cm flat plate, sphere and corner reflector. The rest are described in the Docs tab under Validation, and in [docs/validation.md](docs/validation.md).
+All 55 tests should pass in a few seconds. Seven of them compare the solver against closed-form answers for a 10cm flat plate, sphere and corner reflector. The rest are described in the Docs tab under Validation, and in [docs/validation.md](docs/validation.md).
 
 To check which ray-casting engine is active and time one solve, run:
 

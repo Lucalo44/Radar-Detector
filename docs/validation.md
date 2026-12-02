@@ -42,7 +42,7 @@ These are in [tests/test_retro.py](../tests/test_retro.py):
 1. An ideal retro square (R = 1, q = 1) facing the radar has to match a metal plate of the same size, σ = 4π·A²/λ². Tolerance: 1%.
 2. Turned 15°, 30° and 45° in bearing, it has to give σ = 4π·(A·cosθ)²/λ² within 0.1dB, while a metal plate of the same size has to drop more than 20dB below that.
 3. Tilted 25° in elevation, it has to stay coherent across its faces, within 0.1dB of the same formula.
-4. Past its coverage angle plus the 10° roll-off, and from behind, it has to return nothing.
+4. Past its coverage angle plus the 10° roll-off, and from behind, it has to return nothing. A wider roll-off has to extend the return past that point, and a roll-off of 0 has to cut it off right at the coverage angle.
 5. The fitted metalens preset on a 53mm square has to reproduce the paper's measurements: 3.54dBsm at broadside (±0.3dB) and a −16.76dBsm median over ±40° in 1° steps (±1dB).
 6. The fitted Van Atta preset on an 11.4 × 2.75mm rectangle has to reproduce the RoS HFSS curve: −32dBsm at broadside (±0.5dB) and a −36.5dBsm median over ±50° in 1° steps (±1dB).
 7. Two separate tags have to be found as two separate apertures.

@@ -53,7 +53,7 @@ DEFAULT_FREQ_HZ = 77e9
 LN2 = np.log(2.0)
 NEAR_FIELD = "Target is in the radar's near field"
 OPAQUE_T = 1e-6
-RETRO_ROLLOFF_DEG = 10.0  # raised-cosine taper from full return at the half-angle to none this far past it  # below this transmittance a blocker leaves a face unlit (same threshold as the lit test)
+RETRO_ROLLOFF_DEG = 10.0  # default raised-cosine taper width: full return at the half-angle, none this far past it  # below this transmittance a blocker leaves a face unlit (same threshold as the lit test)
 
 
 # --------------------------------------------------------------------------- #
@@ -115,6 +115,7 @@ class Target:
     object_names: list[str] = field(default_factory=list)
     retro: np.ndarray | None = None  # (M,) retroreflective share of reflected power (None = all zero)
     retro_half_angle_deg: np.ndarray | None = None  # (M,) retro coverage half-angle
+    retro_rolloff_deg: np.ndarray | None = None  # (M,) roll-off width past the half-angle (None = RETRO_ROLLOFF_DEG)
     # Ray-casting acceleration structure, built on first use and reused by every solve on this
     # Target (sweeps and charts call the solver hundreds of times on the same mesh). Treat a
     # Target's arrays as read-only once it has been solved.
@@ -226,11 +227,14 @@ def _beam_power(psi: np.ndarray, beam_width_rad: float) -> np.ndarray:
     return np.exp(-4.0 * LN2 * (psi / beam_width_rad) ** 2)
 
 
-def retro_taper(theta_deg: np.ndarray, half_angle_deg: np.ndarray) -> np.ndarray:
+def retro_taper(theta_deg: np.ndarray, half_angle_deg: np.ndarray, rolloff_deg=RETRO_ROLLOFF_DEG) -> np.ndarray:
     """Field weight of a retroreflective face vs. incidence angle: 1 inside the coverage half-angle,
-    a raised-cosine roll-off over RETRO_ROLLOFF_DEG past it, then 0."""
-    x = np.clip((np.asarray(theta_deg) - half_angle_deg) / RETRO_ROLLOFF_DEG, 0.0, 1.0)
-    return 0.5 * (1.0 + np.cos(np.pi * x))
+    a raised-cosine roll-off over `rolloff_deg` past it, then 0. A roll-off of 0 is a hard edge."""
+    theta = np.asarray(theta_deg, float)
+    over = theta - half_angle_deg
+    roll = np.broadcast_to(np.asarray(rolloff_deg, float), over.shape)
+    x = np.where(roll > 0, over / np.maximum(roll, 1e-12), np.where(over > 0, 1.0, 0.0))
+    return 0.5 * (1.0 + np.cos(np.pi * np.clip(x, 0.0, 1.0)))
 
 
 def _patches(faces: np.ndarray, n_vertices: int) -> np.ndarray:
@@ -565,7 +569,9 @@ def illuminate(target: Target, radar: RadarSettings, aim_point: np.ndarray | Non
         facing = np.einsum("ij,ij->i", normals[rl], -khat[rl]) > 0
         rl = rl[facing]
         theta = np.degrees(np.arccos(np.clip(cos_i[rl], 0.0, 1.0)))
-        g = retro_taper(theta, half[rl])
+        roll = (np.full(M, RETRO_ROLLOFF_DEG) if target.retro_rolloff_deg is None
+                else np.asarray(target.retro_rolloff_deg, float))
+        g = retro_taper(theta, half[rl], roll[rl])
         rl, theta, g = rl[g > 0], theta[g > 0], g[g > 0]
         if len(rl):
             sp = (R0 / Ri[rl]) ** 2

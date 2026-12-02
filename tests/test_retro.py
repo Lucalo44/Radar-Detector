@@ -17,11 +17,12 @@ def _plate(size=TAG, res=6, center=(0, 0, 0)) -> pv.PolyData:
     return pv.Plane(center=center, direction=(-1, 0, 0), i_size=size, j_size=size, i_resolution=res, j_resolution=res).triangulate()
 
 
-def _target(mesh, R=1.0, A=0.0, s=0.0, q=0.0, half=40.0) -> Target:
+def _target(mesh, R=1.0, A=0.0, s=0.0, q=0.0, half=40.0, roll=None) -> Target:
     faces = mesh.faces.reshape(-1, 4)[:, 1:]
     m = len(faces)
     return Target(np.asarray(mesh.points, float), faces, np.full(m, R), np.full(m, A), np.full(m, s),
-                  retro=np.full(m, q), retro_half_angle_deg=np.full(m, half))
+                  retro=np.full(m, q), retro_half_angle_deg=np.full(m, half),
+                  retro_rolloff_deg=None if roll is None else np.full(m, roll))
 
 
 def _solve(t, az=0.0, el=0.0):
@@ -62,6 +63,18 @@ def test_coverage_and_one_sidedness():
     assert 0 < _solve(t, az=45.0).retro_m2 < _solve(t, az=35.0).retro_m2  # inside the roll-off
     assert _solve(t, az=180.0).retro_m2 == 0.0  # from behind the tag
     np.testing.assert_allclose(retro_taper(np.array([0, 40, 45, 50, 60]), 40.0), [1, 1, 0.5, 0, 0], atol=1e-12)
+
+
+def test_adjustable_rolloff():
+    """The roll-off width is per material: wider fades more gently, 0 is a hard edge at the half-angle."""
+    np.testing.assert_allclose(retro_taper(np.array([40, 50, 60, 70]), 40.0, 20.0), [1, 0.5, 0, 0], atol=1e-12)
+    np.testing.assert_allclose(retro_taper(np.array([39.9, 40, 40.1]), 40.0, 0.0), [1, 1, 0], atol=1e-12)
+    np.testing.assert_allclose(retro_taper(np.array([45, 45]), np.array([40.0, 40.0]), np.array([10.0, 20.0])),
+                               [0.5, 0.5 * (1 + np.cos(np.pi / 4))], atol=1e-12)
+    # On a solve: at 55 degrees a 40 degree tag returns nothing with the default 10 degree roll-off, but does with 30
+    assert _solve(_target(_plate(), q=1.0, half=40.0), az=55.0).retro_m2 == 0.0
+    assert _solve(_target(_plate(), q=1.0, half=40.0, roll=30.0), az=55.0).retro_m2 > 0.0
+    assert _solve(_target(_plate(), q=1.0, half=40.0, roll=0.0), az=41.0).retro_m2 == 0.0
 
 
 def test_metalens_preset_matches_measured_tag():

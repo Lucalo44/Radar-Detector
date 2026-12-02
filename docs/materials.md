@@ -59,7 +59,7 @@ Two things to keep in mind with these:
 1. Retro faces are one-sided. They only work from the side their face normal points to, which for the samples is backwards, toward a radar behind the rider. The back of the tag reflects like an ordinary surface.
 2. The paper reports its gains per range-azimuth cell of a radar with 3.6cm range resolution, so its radar separates the tag from the rider. This tool reports the total RCS of the whole scene. A small tag next to a whole rider shows a smaller change here than in the paper, but the per-object table shows the tag's own return.
 
-To make your own, switch the Face materials box to Custom and set the "Retroreflective share" and its coverage angle. The retro share plus the roughness can't exceed 1.
+To make your own, switch the Face materials box to Custom and set the "Retroreflective share", its coverage angle and the "Retro roll-off". The roll-off is how many degrees past the coverage angle the return takes to fade out, along a raised cosine. Every preset uses 10°, and 0 gives a hard edge. A wider roll-off is closer to a real tag, whose return sags gradually instead of falling off a cliff. The retro share plus the roughness can't exceed 1.
 
 ## Assigning materials
 

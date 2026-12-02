@@ -10,8 +10,9 @@ incidence, plus a roughness term:
                      diffusely (Lambertian) instead of specularly
     retro        q : fraction of the *reflected* power sent straight back
                      toward the source (retrodirective), within +/- the
-                     coverage half-angle of the face normal. s + q <= 1, and
-                     the specular share is 1 - s - q.
+                     coverage half-angle of the face normal, then fading to
+                     nothing over the roll-off width past it (raised cosine).
+                     s + q <= 1, and the specular share is 1 - s - q.
 
 Retroreflective materials stand in for tags such as metalens-based reflectors
 (Ghasemi, Hester & Eid, Sci. Rep. 2026, doi:10.1038/s41598-026-70859-x),
@@ -42,6 +43,7 @@ class Material:
     note: str = ""
     retro: float = 0.0  # share of reflected power returned toward the source
     retro_half_angle_deg: float = 40.0  # retrodirective coverage, +/- from the face normal
+    retro_rolloff_deg: float = 10.0  # width of the raised-cosine fade past the half-angle (0 = hard edge)
 
     def __post_init__(self) -> None:
         self.reflectance = float(min(max(self.reflectance, 0.0), 1.0))
@@ -49,6 +51,7 @@ class Material:
         self.roughness = float(min(max(self.roughness, 0.0), 1.0))
         self.retro = float(min(max(self.retro, 0.0), 1.0 - self.roughness))
         self.retro_half_angle_deg = float(min(max(self.retro_half_angle_deg, 0.0), 89.0))
+        self.retro_rolloff_deg = float(min(max(self.retro_rolloff_deg, 0.0), 90.0))
 
     @property
     def transmittance(self) -> float:
@@ -118,7 +121,7 @@ class MaterialLibrary:
         raise KeyError(name)
 
     def add(self, name: str, reflectance: float, absorptance: float, roughness: float, color: str | None = None,
-            retro: float = 0.0, retro_half_angle_deg: float = 40.0) -> int:
+            retro: float = 0.0, retro_half_angle_deg: float = 40.0, retro_rolloff_deg: float = 10.0) -> int:
         name = name.strip()
         base, n = re.sub(r" \(\d+\)$", "", name) or "Custom", 1  # "Foil (2)" -> "Foil (3)", not "Foil (2) (2)"
         existing = set(self.names())
@@ -126,7 +129,8 @@ class MaterialLibrary:
             n += 1
             name = f"{base} ({n})"
         self.materials.append(Material(name, reflectance, absorptance, roughness, color or _auto_color(len(self.materials)),
-                                       retro=retro, retro_half_angle_deg=retro_half_angle_deg))
+                                       retro=retro, retro_half_angle_deg=retro_half_angle_deg,
+                                       retro_rolloff_deg=retro_rolloff_deg))
         return len(self.materials) - 1
 
     def arrays(self):
@@ -140,8 +144,9 @@ class MaterialLibrary:
         return R, A, s, rgb
 
     def retro_arrays(self):
-        """Per-material retro share q and coverage half-angle (degrees)."""
+        """Per-material retro share q, coverage half-angle and roll-off width (degrees)."""
         import numpy as np
 
         return (np.array([m.retro for m in self.materials]),
-                np.array([m.retro_half_angle_deg for m in self.materials]))
+                np.array([m.retro_half_angle_deg for m in self.materials]),
+                np.array([m.retro_rolloff_deg for m in self.materials]))

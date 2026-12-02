@@ -157,7 +157,8 @@ def baseline_key(radar: RadarSettings, biker_face_mats: list[np.ndarray], lib_va
 
 
 def library_values(lib) -> list[tuple]:
-    return [(m.reflectance, m.absorptance, m.roughness, m.retro, m.retro_half_angle_deg) for m in lib.materials]
+    return [(m.reflectance, m.absorptance, m.roughness, m.retro, m.retro_half_angle_deg, m.retro_rolloff_deg)
+            for m in lib.materials]
 
 
 class BaselineCache:

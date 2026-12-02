@@ -471,7 +471,10 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
         self.q_spin.setToolTip("Share of the reflected power sent straight back to the radar, as by a metalens tag, "
                                "Van Atta array or Luneburg lens. Roughness + retro share can't exceed 1.")
         self.half_spin = _dspin(0, 89, 40, 5, 0, "°")
-        self.half_spin.setToolTip("Retro return holds up to this angle from the face normal, then rolls off over 10°.")
+        self.half_spin.setToolTip("Retro return holds in full up to this angle from the face normal.")
+        self.roll_spin = _dspin(0, 90, 10, 1, 0, "°")
+        self.roll_spin.setToolTip("Past the coverage angle, the retro return fades to nothing over this many degrees "
+                                  "(raised cosine). 0 is a hard edge.")
         qrow = QtWidgets.QHBoxLayout()
         qrow.addWidget(self.q_spin, 1)
         qrow.addWidget(QtWidgets.QLabel("within ±"))
@@ -480,6 +483,7 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
         b.clicked.connect(lambda: self.show_docs("solver", "Step 3b"))
         qrow.addWidget(b)
         form.addRow("Retroreflective share:", qrow)
+        form.addRow("Retro roll-off:", self.roll_spin)
         for sp in (self.R_spin, self.A_spin):
             sp.valueChanged.connect(self._update_T)
         for sp in (self.s_spin, self.q_spin):
@@ -650,7 +654,8 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
             m = self.lib[dominant]
             self.obj_mat_estimate.setVisible(m.note != "Custom")
             self.obj_mat_info.setText(f"R {m.reflectance:.2f} · A {m.absorptance:.2f} · T {m.transmittance:.2f} · rough {m.roughness:.2f}"
-                                      + (f" · retro {m.retro:.3g} within ±{m.retro_half_angle_deg:.0f}°" if m.retro > 0 else "")
+                                      + (f" · retro {m.retro:.3g} within ±{m.retro_half_angle_deg:.0f}°, "
+                                         f"{m.retro_rolloff_deg:.0f}° roll-off" if m.retro > 0 else "")
                                       + (f" — {m.note}" if m.note else ""))
         for w in self.transform_widgets:
             w.blockSignals(False)
@@ -942,7 +947,7 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
     # ------------------------------------------------------------------ #
     def _on_material_source(self, *_):
         custom = self.rb_custom.isChecked()
-        for w in (self.R_spin, self.A_spin, self.s_spin, self.q_spin, self.half_spin):
+        for w in (self.R_spin, self.A_spin, self.s_spin, self.q_spin, self.half_spin, self.roll_spin):
             w.setEnabled(custom)  # preset values are shown read-only, so a preset can't be edited by accident
         for w in (self.custom_name_label, self.custom_row):
             w.setVisible(custom)
@@ -970,7 +975,8 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
             return
         m = self.lib[i]
         for sp, v in ((self.R_spin, m.reflectance), (self.A_spin, m.absorptance), (self.s_spin, m.roughness),
-                      (self.q_spin, m.retro), (self.half_spin, m.retro_half_angle_deg)):
+                      (self.q_spin, m.retro), (self.half_spin, m.retro_half_angle_deg),
+                      (self.roll_spin, m.retro_rolloff_deg)):
             sp.blockSignals(True)
             sp.setValue(v)
             sp.blockSignals(False)
@@ -996,15 +1002,17 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
         if not self.rb_custom.isChecked():
             return self.face_mat_combo.currentIndex()
         R, A, s = self.R_spin.value(), self.A_spin.value(), self.s_spin.value()
-        q, half = self.q_spin.value(), self.half_spin.value()
+        q, half, roll = self.q_spin.value(), self.half_spin.value(), self.roll_spin.value()
         name = self.custom_name.text().strip() or "Custom material"
         # Re-assigning the same custom material reuses its entry instead of piling up copies
         for i, m in enumerate(self.lib.materials):
             if (m.name == name and m.color == self._custom_color and abs(m.reflectance - R) < 1e-9
                     and abs(m.absorptance - A) < 1e-9 and abs(m.roughness - s) < 1e-9
-                    and abs(m.retro - q) < 1e-9 and abs(m.retro_half_angle_deg - half) < 1e-9):
+                    and abs(m.retro - q) < 1e-9 and abs(m.retro_half_angle_deg - half) < 1e-9
+                    and abs(m.retro_rolloff_deg - roll) < 1e-9):
                 return i
-        idx = self.lib.add(name, R, A, s, self._custom_color, retro=q, retro_half_angle_deg=half)
+        idx = self.lib.add(name, R, A, s, self._custom_color, retro=q, retro_half_angle_deg=half,
+                           retro_rolloff_deg=roll)
         self.lib[idx].note = "Custom"
         self.refresh_material_combos()
         self.face_mat_combo.blockSignals(True)

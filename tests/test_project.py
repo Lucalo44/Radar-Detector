@@ -54,11 +54,12 @@ def test_retro_material_round_trip(tmp_path):
     from radar_detector import compare as cmp
 
     lib = MaterialLibrary()
-    idx = lib.add("My tag", 0.5, 0.5, 0.0, retro=0.3, retro_half_angle_deg=55.0)
+    idx = lib.add("My tag", 0.5, 0.5, 0.0, retro=0.3, retro_half_angle_deg=55.0, retro_rolloff_deg=25.0)
     biker = geo.build_biker(lib)
     proj = load_project(save_project(tmp_path / "retro", lib, biker, [], {}))
     m = proj.lib[idx]
     assert m.retro == pytest.approx(0.3) and m.retro_half_angle_deg == pytest.approx(55.0)
+    assert m.retro_rolloff_deg == pytest.approx(25.0)
     assert proj.lib[proj.lib.index("Metalens retro tag (measured)")].retro == pytest.approx(0.013)
 
     before = cmp.library_values(lib)
