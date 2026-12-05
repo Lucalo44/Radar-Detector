@@ -10,8 +10,8 @@ Radar Detector is a tool I built to estimate how visible a cyclist is to a car's
 4. **The Docs tab** explains what every number means, how the solver works step by step, what it leaves out, the materials and how the solver is validated. The same pages are in [docs/](docs/).
 5. **It's faster.** Solving runs in the background so the window never freezes. A single solve takes about 0.15s, the 72-angle sweep about 1.4s (it was 25s) and the 200-solve chart set about 5s (it was 70s).
 6. **The heat map is available in Simple mode too**, and dense imports can be decimated on the way in.
-7. **Retroreflective materials.** Faces can now send a share of their reflected power straight back to the radar over a set coverage angle, like a metalens tag or Van Atta array. Two presets come with it: an ideal retroreflector, and one fitted to the measured 53mm metalens tag in Ghasemi, Hester and Eid (*Scientific Reports*, 2026). Both are under "Add sample" as 53mm tags. A third preset is fitted to one simulated Van Atta module from RoS (Nolan, Qian and Zhang, SIGCOMM 2021), at its real 11.4 × 2.75mm size.
-8. **Better face selection on curved parts.** A click now also stops where the surface turns more than a set angle from the clicked face, so a helmet no longer selects all at once. There are also Grow, Shrink and Invert buttons, plus a ⌘+drag brush for painting faces directly.
+7. **Retroreflective materials.** Faces can now send a share of their reflected power straight back to the radar over a set coverage angle, like a metalens tag or Van Atta array. Two presets come with it: an ideal retroreflector, and one fitted to the measured 53mm metalens tag in Ghasemi, Hester and Eid (*Scientific Reports*, 2026). Both are under "Add sample" as 53mm tags. A third preset is fitted to one simulated Van Atta module from RoS (Nolan, Qian and Zhang, SIGCOMM 2021), at its real 11.4 × 2.75mm size. Custom materials set their own coverage angle and roll-off width (how fast the return fades past that angle, 10° by default). A tag only works from the side its normal points to, so **Flip facing** turns selected faces around when a tag ends up backwards, for example when it is painted on the inside of a helmet shell.
+8. **Better face selection on curved parts.** A click now also stops where the surface turns more than a set angle from the clicked face, so a helmet no longer selects all at once. There are also Grow, Shrink, Invert and Flip facing buttons, plus a ⌘+drag brush for painting faces directly.
 
 Of note, two numbers changed on purpose. Each object's value in the table now adds its multi-bounce return coherently, which a corner reflector needs (it used to show up as 11% of a return it made 97% of). The radar also now always aims at the biker's centre when the biker is shown, so adding a part never moves the aim.
 
@@ -45,7 +45,7 @@ To make sure the physics is behaving, run the test suite:
 python -m pytest tests
 ```
 
-All 55 tests should pass in a few seconds. Seven of them compare the solver against closed-form answers for a 10cm flat plate, sphere and corner reflector. The rest are described in the Docs tab under Validation, and in [docs/validation.md](docs/validation.md).
+All 56 tests should pass in a few seconds. Seven of them compare the solver against closed-form answers for a 10cm flat plate, sphere and corner reflector. The rest are described in the Docs tab under Validation, and in [docs/validation.md](docs/validation.md).
 
 To check which ray-casting engine is active and time one solve, run:
 

@@ -56,7 +56,7 @@ Of note, the measured tag returns far less than the ideal one. Its median over �
 
 Two things to keep in mind with these:
 
-1. Retro faces are one-sided. They only work from the side their face normal points to, which for the samples is backwards, toward a radar behind the rider. The back of the tag reflects like an ordinary surface.
+1. Retro faces are one-sided. They only work from the side their face normal points to, which for the samples is backwards, toward a radar behind the rider. The back of the tag reflects like an ordinary surface. If a tag faces the wrong way (painted on the inside of a shell, or a mesh exported inside out), select its faces and press **Flip facing**.
 2. The paper reports its gains per range-azimuth cell of a radar with 3.6cm range resolution, so its radar separates the tag from the rider. This tool reports the total RCS of the whole scene. A small tag next to a whole rider shows a smaller change here than in the paper, but the per-object table shows the tag's own return.
 
 To make your own, switch the Face materials box to Custom and set the "Retroreflective share", its coverage angle and the "Retro roll-off". The roll-off is how many degrees past the coverage angle the return takes to fade out, along a raised cosine. Every preset uses 10°, and 0 gives a hard edge. A wider roll-off is closer to a real tag, whose return sags gradually instead of falling off a cliff. The retro share plus the roughness can't exceed 1.
@@ -71,7 +71,7 @@ In Advanced mode, the "Face materials" box lets you pick surfaces in the 3D view
    1. It stops at any edge sharper than the "Surface edge angle" (20° by default).
    2. It only takes faces turned less than the "Max bend from click" (90° by default) away from the face you clicked.
 2. **Shift+click** adds or removes a surface, and **Option/Alt+click** toggles a single triangle.
-3. **Grow and Shrink** add or remove one ring of neighbouring faces around everything selected. **Invert** swaps selected and unselected faces on the object.
+3. **Grow and Shrink** add or remove one ring of neighbouring faces around everything selected. **Invert** swaps selected and unselected faces on the object. **Flip facing** reverses the normals of the selected faces, which only matters for retro materials and multi-bounce rays.
 4. **⌘+drag (Ctrl+drag on Windows and Linux) paints** with a brush, and adding Shift erases. The brush takes every face within its radius (15mm by default) that is turned toward you, so painting the outside of a thin shell leaves the inside alone. A stroke stays on the object it started on.
 
 Then pick a preset and press "Assign to selected faces", or "Assign to whole object".

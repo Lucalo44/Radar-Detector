@@ -46,7 +46,7 @@ A real tag does this with internal structure: lenses, antenna pixels or paired a
 
 1. **Each connected patch of retro faces is one aperture.** Faces that share a vertex belong to the same patch. Every lit face in a patch uses the same phase reference: the patch's amplitude-weighted mean range. That's what keeps a tilted tag coherent. A metal plate tilted 30° loses its return because its faces sit at different ranges and their phases spread out; a retro tag doesn't.
 2. **The field scales with projected area.** Each face contributes √(R·q)·A·cosθ, times its beam weight and shadow transmission, so a patch returns σ = (4π/λ²)·|Σ √(R·q)·A·cosθ·g|². At normal incidence that's exactly a metal plate of the same size, scaled by R·q. Off-axis it falls only as cos²θ.
-3. **Coverage is limited and one-sided.** The return holds up to the material's coverage half-angle from the face normal (g = 1), then rolls off to zero with a raised cosine over the material's roll-off width (10° for every preset). A roll-off of 0 makes it a hard edge. It only works from the side the face normal points to.
+3. **Coverage is limited and one-sided.** The return holds up to the material's coverage half-angle from the face normal (g = 1), then rolls off to zero with a raised cosine over the material's roll-off width (10° for every preset). A roll-off of 0 makes it a hard edge. It only works from the side the face normal points to. **Flip facing** in the Faces box reverses that side for the selected faces.
 
 The retro field is added coherently with the physical optics and multi-bounce fields, and it shows up in its own line of the breakdown. Separate patches, such as two tags on either side of the bike, are separate apertures with their own phase.
 

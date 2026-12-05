@@ -141,6 +141,25 @@ class SceneObject:
     def set_material(self, mat_index: int) -> None:
         self.face_mat[:] = mat_index
 
+    def flip_faces(self, ids) -> int:
+        """Reverse the winding (and so the normal) of the given faces. Face order and ids stay the same.
+
+        Only one-sided effects care: the retro facing test and the SBR ray normals. The mesh is replaced
+        rather than edited, so every cache keyed on `base_mesh` identity rebuilds."""
+        ids = np.unique(np.asarray(list(ids), int))
+        if not len(ids):
+            return 0
+        old = self.base_mesh
+        tri = old.faces.reshape(-1, 4)[:, 1:].copy()
+        tri[ids] = tri[ids, ::-1]
+        new = pv.PolyData(np.asarray(old.points).copy(),
+                          np.hstack([np.full((len(tri), 1), 3, dtype=tri.dtype), tri]).ravel())
+        for k in old.cell_data.keys():
+            new.cell_data[k] = old.cell_data[k]
+        self.base_mesh = new
+        self._cache = self._cache_key = None
+        return len(ids)
+
 
 def _parts_object(name: str, parts: list[tuple[pv.PolyData, int]]) -> SceneObject:
     meshes, mats = [], []

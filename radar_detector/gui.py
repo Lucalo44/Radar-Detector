@@ -418,7 +418,7 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
         for buttons in ((("Select object", self.select_object_faces), ("Select by material", self.select_by_material),
                          ("Clear", self.clear_selection)),
                         (("Grow", lambda: self._ring(grow=True)), ("Shrink", lambda: self._ring(grow=False)),
-                         ("Invert", self.invert_selection))):
+                         ("Invert", self.invert_selection), ("Flip facing", self.flip_facing))):
             row = QtWidgets.QHBoxLayout()
             for text, fn in buttons:
                 b = QtWidgets.QPushButton(text)
@@ -829,6 +829,26 @@ class MainWindow(SceneMixin, ProjectMixin, QtWidgets.QMainWindow):
             self.selection[id(o)] = set(range(o.n_faces)) - self.selection.get(id(o), set())
         self._update_sel_label()
         self._recolor()
+
+    def flip_facing(self):
+        """Reverse the normals of the selected faces. Retro faces only return from the side their normal
+        points to, so a tag painted on the wrong side of a shell (or a mesh exported inside out) needs this."""
+        if not self._sel_count():
+            QtWidgets.QMessageBox.information(self, "No faces selected",
+                "Select the faces to flip first. Retro materials only work from the side their normal points to.")
+            return
+        n, builtin = 0, False
+        for oid, faces in self.selection.items():
+            obj = self._obj_by_id(oid)
+            if obj is not None and faces:
+                n += obj.flip_faces(faces)
+                builtin |= obj.builtin
+        msg = f"Flipped {n:,} faces."
+        if builtin:
+            msg += " Flips on the built-in biker aren't saved in project files."
+        self.statusBar().showMessage(msg, 8000)
+        self.refresh_scene()
+        self._schedule()
 
     def _world_geom(self, obj: geo.SceneObject):
         """World-space face centroids and normals for the brush, rebuilt when the object moves."""

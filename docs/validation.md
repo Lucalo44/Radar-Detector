@@ -47,6 +47,7 @@ These are in [tests/test_retro.py](../tests/test_retro.py):
 6. The fitted Van Atta preset on an 11.4 × 2.75mm rectangle has to reproduce the RoS HFSS curve: −32dBsm at broadside (±0.5dB) and a −36.5dBsm median over ±50° in 1° steps (±1dB).
 7. Two separate tags have to be found as two separate apertures.
 8. An ideal tag behind the saddle has to more than triple the biker's return from 20° off the rear, and add nothing from the front.
+9. A tag wound backwards has to return nothing, and after Flip facing it has to return the full 4πA²/λ² of a tag facing the radar.
 
 ## The rest
 

@@ -118,3 +118,18 @@ def test_retro_tag_on_the_biker():
     res = compute_rcs(with_tag, r)
     assert res.retro_m2 > 0 and res.rcs_m2 > 3 * compute_rcs(base, r).rcs_m2
     assert compute_rcs(with_tag, RadarSettings(azimuth_deg=180.0, multibounce=False)).retro_m2 == 0.0
+
+
+def test_flip_facing_turns_a_backwards_tag_around():
+    """A tag wound the wrong way returns nothing; flipping its faces restores the full retro return."""
+    back = _plate().copy()
+    back.faces = np.hstack([np.full((back.n_cells, 1), 3), back.faces.reshape(-1, 4)[:, :0:-1]]).ravel()
+    obj = geometry.SceneObject("tag", back, np.zeros(back.n_cells, int))
+    assert _solve(_target(obj.base_mesh, q=1.0)).retro_m2 == pytest.approx(0, abs=1e-12)
+    before = obj.world_mesh()
+    assert obj.flip_faces(range(obj.n_faces)) == obj.n_faces
+    assert obj.world_mesh() is not before  # caches rebuild
+    expected = 4 * np.pi * TAG**4 / LAM**2
+    assert _solve(_target(obj.base_mesh, q=1.0)).retro_m2 == pytest.approx(expected, rel=0.01)
+    obj.flip_faces([0, 0, 1])  # duplicates count once
+    assert np.array_equal(obj.base_mesh.faces.reshape(-1, 4)[2:], _plate().faces.reshape(-1, 4)[2:])
